@@ -36,7 +36,7 @@ echo "[+] Transferring binary and updating boot script. Please wait..."
 CMD="wget http://$HOST_IP:8000/droprcam -O /tmp/droprcam && chmod +x /tmp/droprcam && (killall droprcam 2>/dev/null; sleep 1); mv /tmp/droprcam /root/droprcam && grep -q droprcam /mnt/dropcam/ie_auto.sh || echo '(while true; do /root/droprcam; sleep 5; done) &' >> /mnt/dropcam/ie_auto.sh && echo 'Success' && sync && reboot"
 
 (
-  sleep 1
+  sleep 2
   echo "$CMD"
 ) | telnet "$CAM_IP" || true
 
