@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -49,5 +50,28 @@ func TestVersionReadFailureIsNotAnEmptyProfile(t *testing.T) {
 		if err != nil || got != strings.TrimSpace(input) {
 			t.Fatalf("got %q, %v", got, err)
 		}
+	}
+}
+
+func TestProHealthAndUnsupportedLED(t *testing.T) {
+	previous := active
+	active = profileFor("3")
+	defer func() { active = previous }()
+	handler := apiHandler()
+	for _, color := range []string{"white", "invalid"} {
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/led/"+color, nil))
+		if rr.Code != 400 {
+			t.Errorf("Pro accepted %q: %d", color, rr.Code)
+		}
+	}
+	id, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		t.Skip("Linux boot identifier unavailable")
+	}
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/health", nil))
+	if rr.Code != 200 || rr.Body.String() != "droprcam "+strings.TrimSpace(string(id)) {
+		t.Errorf("unexpected health response: %q", rr.Body.String())
 	}
 }

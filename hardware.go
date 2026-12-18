@@ -145,9 +145,9 @@ func profileFor(version string) boardProfile {
 	}
 }
 
-// InitHardware keeps the upstream weegeeday/Droprcam initialization order.
+// initHDHardware keeps the upstream weegeeday/Droprcam initialization order.
 // It runs on the Dropcam HD (hwver 1 and 2) and on any hwver without a profile.
-func InitHardware() error {
+func initHDHardware() error {
 	fmt.Println("[+] Initializing hardware...")
 
 	// 1. Run the camera init script
@@ -214,8 +214,7 @@ func InitHardware() error {
 	setGPIODirection("31", "in")
 
 	// Set Default State (Day Mode, LED Blue)
-	DisableNightVision()
-	SetStatusLED("blue")
+	controls.initialize()
 
 	return nil
 }
@@ -231,51 +230,3 @@ func setGPIODirection(pin, dir string) {
 		log.Printf("GPIO %s direction: %v", pin, err)
 	}
 }
-
-func setGPIOValue(pin, val string) {
-	os.WriteFile(fmt.Sprintf("/sys/class/gpio/gpio%s/value", pin), []byte(val), 0644)
-}
-
-func EnableNightVision() {
-	// Filter OUT
-	setGPIOValue("46", "1")
-	setGPIOValue("45", "1")
-	time.Sleep(100 * time.Millisecond)
-	setGPIOValue("45", "0")
-	// IR LEDs ON
-	setGPIOValue("16", "1")
-	os.WriteFile("/sys/class/backlight/pwm-backlight.0/brightness", []byte("1000"), 0644)
-}
-
-func DisableNightVision() {
-	// Filter IN
-	setGPIOValue("46", "0")
-	setGPIOValue("45", "1")
-	time.Sleep(100 * time.Millisecond)
-	setGPIOValue("45", "0")
-	// IR LEDs OFF
-	os.WriteFile("/sys/class/backlight/pwm-backlight.0/brightness", []byte("0"), 0644)
-	setGPIOValue("16", "0")
-}
-
-func SetStatusLED(color string) {
-	// Default off
-	setGPIOValue("88", "0")
-	setGPIOValue("89", "0")
-	setGPIOValue("90", "0")
-
-	switch color {
-	case "blue":
-		setGPIOValue("88", "1")
-	case "yellow":
-		setGPIOValue("89", "1")
-	case "red":
-		setGPIOValue("90", "1")
-	case "white":
-		// For white, 88=0 and 89=0? We saw blue=1(88), yellow=1(89), white=0(88) + 0(89).
-		setGPIOValue("88", "0")
-		setGPIOValue("89", "0")
-	}
-}
-
-
