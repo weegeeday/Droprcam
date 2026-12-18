@@ -1,0 +1,35 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.20.14'
+      - name: RTSP and encoder regressions
+        run: go test -race -count=1 -timeout=90s ./...
+      - name: Cross-build the camera daemon
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=5 go build -o "$RUNNER_TEMP/droprcam" .
+      - name: Boot and monitoring regressions
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
+      - name: Install Linux test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap dropbear-bin iproute2 openssh-client
+      - name: Isolated installer and network tests
+        run: |
+          for test in tests/test-*.sh; do
+            echo "Running $test"
+            sudo bash "$test"
+          done
