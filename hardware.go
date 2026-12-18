@@ -145,6 +145,14 @@ func profileFor(version string) boardProfile {
 	}
 }
 
+func InitHardware(version string) error {
+	if !active.framedVideo {
+		return initHDHardware()
+	}
+	fmt.Printf("[+] Initializing %s (hwver %s, sensor %s)...\n", active.name, version, active.sensorArg)
+	return initProV3Hardware()
+}
+
 // initHDHardware keeps the upstream weegeeday/Droprcam initialization order.
 // It runs on the Dropcam HD (hwver 1 and 2) and on any hwver without a profile.
 func initHDHardware() error {
@@ -217,6 +225,86 @@ func initHDHardware() error {
 	controls.initialize()
 
 	return nil
+}
+
+// initProV3Hardware is the Pro v3 initialization added by this fork.
+func initProV3Hardware() error {
+	stopMedia()
+	// init.sh loads the sensor and DSP microcode. These survive a daemon
+	// restart, but the marker in tmpfs disappears on a cold boot.
+	ready, _ := os.ReadFile("/tmp/droprcam-sensor-ready")
+	if string(ready) != active.sensorArg {
+		cmd := exec.Command("/usr/local/bin/init.sh", active.sensorArg)
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("initialize %s: %w", active.sensorArg, err)
+		}
+		if err := os.WriteFile("/tmp/droprcam-sensor-ready", []byte(active.sensorArg), 0644); err != nil {
+			return err
+		}
+	}
+
+	if err := os.WriteFile("/tmp/encode.cfg", []byte(active.encodeCfg), 0644); err != nil {
+		return fmt.Errorf("failed to write encode.cfg: %v", err)
+	}
+
+	fmt.Printf("[+] Configuring ALSA for %s...\n", active.name)
+	if active.audioPCMConfig != "" {
+		if err := os.WriteFile(audioPCMConfigPath, []byte(active.audioPCMConfig), 0644); err != nil {
+			return fmt.Errorf("write Pro audio configuration: %w", err)
+		}
+	}
+
+	fmt.Println("[+] Starting mediaserver...")
+	args := []string{"-e", "-i", "-t"}
+	mediaCmd := exec.Command("/usr/local/bin/mediaserver", append(args, "-f", "/tmp/encode.cfg")...)
+	if err := startMedia(mediaCmd, "dropcam-media"); err != nil {
+		return fmt.Errorf("start mediaserver: %w", err)
+	}
+
+	alsaCmd := exec.Command("sh", "-c", active.alsa)
+	alsaCmd.Stdout = os.Stdout
+	alsaCmd.Stderr = os.Stderr
+	if err := alsaCmd.Run(); err != nil {
+		fmt.Printf("[-] Warning: ALSA amixer init failed: %v\n", err)
+	}
+
+	configureGPIOs(active)
+
+	controls.initialize()
+
+	return nil
+}
+
+func stopMedia() {
+	if exec.Command("pidof", "mediaserver").Run() == nil {
+		exec.Command("killall", "-TERM", "mediaserver").Run()
+		for i := 0; i < 20; i++ {
+			if exec.Command("pidof", "mediaserver").Run() != nil {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	// Also clean up workers left behind by a previous interrupted launch.
+	exec.Command("killall", "-9", "mediaserver", "image_server", "rtsp_server", "tcp_stream_server", "encode_server").Run()
+}
+
+func configureGPIOs(p boardProfile) {
+	outputs := []string{"11", "16", p.irStrobe, p.irDir, p.ledYellow, p.ledBlue, p.ledRed}
+	seen := map[string]bool{}
+	for _, pin := range outputs {
+		if pin == "" || seen[pin] {
+			continue
+		}
+		seen[pin] = true
+		exportGPIO(pin)
+		setGPIODirection(pin, "out")
+	}
+	if p.alsInput != "" {
+		exportGPIO(p.alsInput)
+		setGPIODirection(p.alsInput, "in")
+	}
 }
 
 func exportGPIO(pin string) {

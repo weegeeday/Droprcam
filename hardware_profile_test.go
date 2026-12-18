@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -34,6 +35,19 @@ func TestHDProfileMatchesUpstreamHardware(t *testing.T) {
 		hdProfile.ledBlue != "88" || hdProfile.ledYellow != "89" || hdProfile.ledRed != "90" ||
 		hdProfile.alsInput != "31" {
 		t.Errorf("HD GPIO map differs from upstream: %+v", hdProfile)
+	}
+}
+
+func TestPublisherSelection(t *testing.T) {
+	for _, version := range []string{"1", "2", "", "unknown"} {
+		if stopped := startPublisher(profileFor(version), func() error { return nil }); stopped != nil {
+			t.Errorf("hwver %q started a publisher alongside stock RTSP", version)
+		}
+	}
+	failure := errors.New("encoder stopped")
+	stopped := startPublisher(profileFor("3"), func() error { return failure })
+	if stopped == nil || <-stopped != failure {
+		t.Fatal("Pro v3 must report publisher failure to the boot supervisor")
 	}
 }
 
@@ -73,5 +87,22 @@ func TestProHealthAndUnsupportedLED(t *testing.T) {
 	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/health", nil))
 	if rr.Code != 200 || rr.Body.String() != "droprcam "+strings.TrimSpace(string(id)) {
 		t.Errorf("unexpected health response: %q", rr.Body.String())
+	}
+}
+
+func TestFatalLoggerPriority(t *testing.T) {
+	previous := active
+	active = profileFor("3")
+	defer func() { active = previous }()
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("LOGFILE", dir+"/log")
+	if err := os.WriteFile(dir+"/logger", []byte("#!/bin/sh\necho \"$*\" > \"$LOGFILE\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	reportFailure("listener stopped: %d", 42)
+	out, err := os.ReadFile(dir + "/log")
+	if err != nil || string(out) != "-p user.err -t droprcam listener stopped: 42\n" {
+		t.Fatalf("logger command: %s (%v)", out, err)
 	}
 }
