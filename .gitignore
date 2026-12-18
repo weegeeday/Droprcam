@@ -1,4 +1,6 @@
 # Compiled binaries
+/build/ssh/
+/build/usb-telnet
 droprcam
 dropcam_daemon
 droprcam_arm5
@@ -6,6 +8,8 @@ droprcam_go120
 
 # Downloaded Go Toolchain
 .go1.20/
+.droprcam-servers.json
+/droprcam-servers.conf
 
 # Scratch/tmp
 *.tar.gz

@@ -6,10 +6,10 @@ This wiki documents the physical hardware mapping, GPIO pins, and register inter
 
 ## 1. Hardware Architecture Overview
 
-Both Dropcam HD and Dropcam Pro cameras are built on the **Ambarella A5s System-on-Chip (SoC)** (typically `a5m` running ARMv6). 
+Both camera profiles target the Ambarella A5s. Read `/mnt/dropcam/hwver` before using a pin map. Droprcam selects the Pro profile for version 3 and the HD profile for versions 1 and 2. Unrecognized revisions fall back to the HD profile.
 
 *   **Dropcam HD (HWVER 1 & 2):** Uses the **OmniVision OV9710** image sensor (720p H.264 video). Audio is managed by the **Asahi Kasei AK4642** codec.
-*   **Dropcam Pro (HWVER 3, 4, & 5):** Uses the **Aptina AR0330** (or MT9T002) image sensor (1080p H.264 video). Audio is managed by the **Wolfson Microelectronics WM8974** codec.
+*   **Dropcam Pro v3** uses the Aptina AR0330 sensor and Wolfson WM8974 codec. The sensor runs at 29.97 fps. The deployed H.264 profile delivers 1920×1080 at about 14.5 fps.
 
 ---
 
@@ -32,6 +32,8 @@ The Ambarella GPIO controller contains three banks (Bank 0: 0-31, Bank 1: 32-63,
 
 ### 2.2 Dropcam Pro (Hardware Version 3)
 
+The daemon configures GPIO 46 as the blue LED output. It does not configure an ambient-light input on this board. Use the [HTTP API](api.md) to switch night vision.
+
 | GPIO Pin | Function | Direction | Default State / Values |
 | :--- | :--- | :--- | :--- |
 | **GPIO 11** | LP5521 LED Driver I2C Latch | Output | Pulse `1` -> `0` -> `1` to commit I2C brightness settings |
@@ -43,6 +45,8 @@ The Ambarella GPIO controller contains three banks (Bank 0: 0-31, Bank 1: 32-63,
 | **GPIO 90** | Status LED Channel (Red) | Output | `1` = Red LED ON |
 
 ### 2.3 Dropcam Pro (Hardware Version 4 & 5)
+
+These are stock firmware reference mappings. Droprcam has no dedicated profile for these revisions.
 
 | GPIO Pin | Function | Direction | Default State / Values |
 | :--- | :--- | :--- | :--- |
