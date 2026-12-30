@@ -1,0 +1,32 @@
+#!/bin/sh
+# Installed on this rig at /etc/init.d/S99dropcam-time. rcS runs before Wi-Fi.
+peer=$(sed -n 's/^NTP_SERVER=//p' /etc/droprcam-servers.conf)
+[ -n "$peer" ] || { logger -t dropcam-time "Missing NTP_SERVER in /etc/droprcam-servers.conf"; exit 1; }
+
+case "$1" in
+    start)
+        (
+            # BusyBox ip route get accepts numeric addresses only. Let ntpd
+            # resolve hostnames and retry if DHCP or DNS is still starting.
+            case "$peer" in
+                *[!0-9.]*) ;;
+                *) until ip route get "$peer" >/dev/null 2>&1; do sleep 3; done ;;
+            esac
+            while ! pidof ntpd >/dev/null; do
+                ntpd -n -p "$peer" -S /etc/init.d/S99dropcam-time && break
+                sleep 3
+            done
+        ) </dev/null >/dev/null 2>&1 &
+        ;;
+    step|stratum|periodic)
+        # A step follows a valid NTP sample. The other callbacks can also
+        # run while unsynchronized (stratum 16).
+        if [ "$1" = step ] || [ "${stratum:-16}" -lt 16 ]; then
+            if hwclock -w -u -f /dev/rtc0; then
+                logger -t dropcam-time "$1: saved UTC to RTC (peer $peer)"
+            else
+                logger -t dropcam-time "$1: could not write /dev/rtc0"
+            fi
+        fi
+        ;;
+esac

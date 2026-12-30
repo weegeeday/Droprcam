@@ -1,0 +1,20 @@
+[Unit]
+Description=Archive Dropcam USB syslog and copy it to the journal
+Requires=dropcam-syslog.socket
+After=dropcam-syslog.socket
+
+[Service]
+ExecStart=/usr/bin/python3 -u /usr/local/libexec/dropcam-syslog.py
+Restart=on-failure
+DynamicUser=yes
+LogsDirectory=dropcam
+LogsDirectoryMode=0750
+UMask=0027
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dropcam
+SyslogLevelPrefix=no
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes

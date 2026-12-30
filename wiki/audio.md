@@ -1,96 +1,26 @@
-# Dropcam Offline Audio Reference Wiki
+# Dropcam audio
 
-This wiki documents the audio subsystem of the Dropcam HD (AK4642 codec) and Dropcam Pro (WM8974 codec), including ALSA mixer configurations, local playback/recording, real-time microphone streaming, and two-way intercom audio.
+| Board | ALSA codec | Configuration used by Droprcam |
+|---|---|---|
+| HD, hardware versions 1 and 2 | AK4642 | Selects both microphone inputs and enables the speaker and automatic level control. |
+| Pro, hardware version 3 | WM8974 | Routes MicP and MicN through the capture PGA and routes PCM to the mono speaker output. The hardware PCM runs at 48 kHz. |
 
----
+Droprcam configures the mixer at startup. Check `cat /mnt/dropcam/hwver` before using board-specific commands. Run `amixer scontrols` to list the controls available on the camera. The exact mixer settings for each board are in [hardware.go](../hardware.go).
 
-## 1. Audio Hardware Overview
+## Microphone and intercom
 
-*   **Dropcam HD (HWVER 1 & 2):** Uses the **Asahi Kasei AK4642** stereo audio codec connected to the Ambarella SoC via I2S.
-*   **Dropcam Pro (HWVER 3, 4, & 5):** Uses the **Wolfson Microelectronics WM8974** mono audio codec connected via I2S.
+Use `GET /mic` to listen and `POST /intercom` to send audio to the speaker. Both use port 8080, independently of RTSP video. The Pro v3 HTTP format is raw signed 16-bit little-endian PCM, 16 kHz, mono. Example client commands are in the [HTTP API reference](api.md).
 
-The audio subsystem registers in the Linux kernel under the ALSA driver as:
-*   **Card 0:** `DROPCAM`
-*   **Device 0:** `AK4642-STREAM` or `WM8974-STREAM` (used for both playback and capture).
+## Local diagnostics on Pro v3
 
----
+The audio and video hardware interact on this board. Opening the WM8974 directly at 16 kHz switched its clock to 4.096 MHz and slowed native video capture. At 48 kHz the codec clock runs at 12.288 MHz. The daemon creates the ALSA device `droprcam` in `/tmp/droprcam-pcm.conf` so clients can use 16 kHz while the hardware stays at 48 kHz.
 
-## 2. Mixer Initialization (Unmuting the Speaker & Mic)
+To record two seconds and play the sample back, run these commands in the Pro v3 camera shell after the daemon starts. Playback sends the recorded sound to the camera speaker.
 
-By default at boot, the audio channels are muted. You must configure the mixer paths before recording or playing audio.
-
-### 2.1 Dropcam HD (AK4642)
-Run these commands to route and unmute the microphone and speaker:
-```bash
-# Configure the microphone
-amixer sset 'Input Mux',0 'Both Mic'
-amixer sset 'Mic Gain',0 '+20db'
-
-# Configure the speaker
-amixer sset 'Speaker Enable',0 on
-amixer sset 'Speaker Gain',0 '+12.65db'
-amixer sset 'Speaker Mixer SP',0 on
-amixer sset 'ALC',0 on
+```sh
+export ALSA_CONFIG_PATH=/tmp/droprcam-pcm.conf
+arecord -D droprcam -t raw -f S16_LE -r 16000 -c 1 -d 2 /tmp/dropcam-mic.raw
+aplay -D droprcam -t raw -f S16_LE -r 16000 -c 1 /tmp/dropcam-mic.raw
 ```
 
-### 2.2 Dropcam Pro (WM8974)
-The Pro uses a pre-saved ALSA state file to restore mixer registers, or direct debug commands:
-```bash
-# Restore via state file
-alsactl restore -f /tmp/connect/asound-crownroyal.state
-
-# Manual register toggles (via SoC debug path)
-echo 3 65 > /debug/asoc/DROPCAM/wm8974-codec.0-001a/codec_reg   # Enable DAC, SPKMIX, SPKP/N
-echo 31 e > /debug/asoc/DROPCAM/wm8974-codec.0-001a/codec_reg   # Enable SPKBOOST and MONOBOOST
-echo 2f 100 > /debug/asoc/DROPCAM/wm8974-codec.0-001a/codec_reg # Disable AUX and MIC boost
-```
-
----
-
-## 3. Local Audio Operations
-
-### 3.1 Playing Local Audio (aplay)
-Play a standard `.wav` or raw audio sample directly to the speaker:
-```bash
-aplay /tmp/connect/Q1_Connected_16K.wav
-```
-
-### 3.2 Recording Local Audio (arecord)
-Record mono 16kHz 16-bit PCM audio from the microphone to a file:
-```bash
-arecord -d <duration_seconds> -f S16_LE -r 16000 -c 1 /tmp/test_mic.wav
-```
-
----
-
-## 4. Real-time Audio Streaming (Netcat Pipeline)
-
-Because the stock RTSP server (`mediaserver`) is video-only, we stream audio over the network using `netcat` (nc).
-
-### 4.1 Capturing Camera Mic -> Streaming to Host PC
-Allows you to listen to the camera's microphone live.
-
-1.  **On the Camera (Start listener):**
-    ```bash
-    arecord -f S16_LE -r 16000 -c 1 | nc -l -p 50005
-    ```
-2.  **On the Host PC (Receive and Play):**
-    ```bash
-    # Option A: Play using ALSA aplay
-    nc <camera_ip> 50005 | aplay -f S16_LE -r 16000 -c 1
-    
-    # Option B: Play using low-latency ffplay
-    ffplay -f s16le -ar 16000 -ac 1 -probesize 32 tcp://<camera_ip>:50005
-    ```
-
-### 4.2 Streaming Host PC Mic -> Playing on Camera Speaker
-Allows you to speak into your PC microphone and have it play out of the camera speaker (intercom mode).
-
-1.  **On the Camera (Start playback listener):**
-    ```bash
-    nc -l -p 50006 | aplay -f S16_LE -r 16000 -c 1
-    ```
-2.  **On the Host PC (Stream PC Mic to Camera):**
-    ```bash
-    arecord -f S16_LE -r 16000 -c 1 | nc <camera_ip> 50006
-    ```
+Use a regular file in `/tmp` as the recording destination. The firmware's `arecord` can replace an existing output pathname, including a device node. To check for an audio-related video regression, open `/mic` during the two-minute decode in the [installation guide](HOWTO.md) and watch the video frame count.

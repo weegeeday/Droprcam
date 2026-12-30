@@ -1,0 +1,9 @@
+[Unit]
+Description=Receive Dropcam syslog on the USB network
+
+[Socket]
+ListenDatagram=192.168.75.1:1514
+FreeBind=yes
+
+[Install]
+WantedBy=sockets.target
