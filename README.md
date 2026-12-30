@@ -17,22 +17,29 @@ Check `cat /mnt/dropcam/hwver` on the camera to identify the board. The Pro v3 p
 
 ## Build and install
 
-Use a Linux amd64 or arm64 host and a camera with working Telnet access. The installer uses `ip`, `telnet`, `curl`, Python 3 and standard GNU utilities. Use a trusted network for installation.
+Use a Linux amd64 or arm64 host and a camera rooted with [Dropcam-Rooter](https://github.com/weegeeday/Dropcam-Rooter) with working Telnet access. The installer uses `ip`, `telnet`, `curl`, Python 3 and standard GNU utilities. Use a trusted network for installation.
 
 ### Dropcam HD
 
-Run `./setup.sh --hd` to build just the daemon, then `./install_to_camera.sh`. The HD build skips the SSH toolchain, server prompts and host network setup. The HD installer keeps the existing boot hook, adds the daemon loop once, and uses plain `reboot`. The firmware continues to serve RTSP. HD keeps its existing remote access settings, which can include a passwordless Telnet shell.
+From the repository root, run
+
+```sh
+./setup.sh --hd
+./install_to_camera.sh
+```
+
+The HD build skips the SSH toolchain, server prompts and host network setup. The HD installer keeps the existing boot hook, adds the daemon loop once, and uses plain `reboot`. The firmware continues to serve RTSP. HD keeps its existing remote access settings, which can include a passwordless Telnet shell.
 
 ### Dropcam Pro v3
 
-Place the [Dropcam-Rooter hook at 7814ca4](https://github.com/lispmeister/Dropcam-Rooter/blob/7814ca4d1ea9ea0a68e8f2a9ca71e29d9101cc81/ie_auto.sh) at `../Dropcam-Rooter/ie_auto.sh`. Install the ARM soft-float cross compiler and build tools (on Debian, `sudo apt install build-essential gcc-arm-linux-gnueabi curl bzip2 openssh-client`). Have an SSH public key and its matching private key or agent available. From the repository root, run
+Clone [Dropcam-Rooter](https://github.com/weegeeday/Dropcam-Rooter) alongside this repository so that [`../Dropcam-Rooter/ie_auto.sh`](https://github.com/weegeeday/Dropcam-Rooter/blob/main/ie_auto.sh) is present. Install the ARM soft-float cross compiler and build tools (on Debian, `sudo apt install build-essential gcc-arm-linux-gnueabi curl bzip2 openssh-client`). Have an SSH public key and its matching private key or agent available. From the repository root, run
 
 ```sh
 ./setup.sh
 ./install_to_camera.sh
 ```
 
-Setup downloads Go 1.20.14 if needed and cross-compiles for the Ambarella A5s running Linux 2.6.38 with `GOARCH=arm GOARM=5`. It prompts for the NTP server and UDP syslog receiver and remembers your choices. The defaults for this rig are `192.168.1.22` and `192.168.75.1:1514`. Setup also fetches and verifies pinned Dropbear 2026.94 and musl 1.2.6 sources and builds a static SSH server for the original kernel. For compilation alone, run `./setup.sh --build-only`.
+Setup downloads Go 1.20.14 if needed and cross-compiles for the Ambarella A5s running Linux 2.6.38 with `GOARCH=arm GOARM=5`. It prompts for the NTP server and UDP syslog receiver and remembers your choices. The built-in defaults are `192.168.1.22` (NTP) and `192.168.75.1:1514` (USB syslog); adjust them for your network. Setup also fetches and verifies pinned Dropbear 2026.94 and musl 1.2.6 sources and builds a static SSH server for the original kernel. For compilation alone, run `./setup.sh --build-only`.
 
 The installer reads `/mnt/dropcam/hwver` over Telnet. Only version 3 selects the Pro installer. An empty or unrecognized version selects the HD path. A failed read stops installation before any files are transferred. The daemon also stops before initializing GPIOs if the hardware version cannot be read. After reboot, both installers require a new boot ID from the Droprcam health endpoint.
 
@@ -78,7 +85,7 @@ A successful root login prints `0`. The new key takes effect immediately.
 
 ## Use the camera
 
-For playback over this rig's direct USB link, run:
+For playback over the direct USB link, run:
 
 ```sh
 ffplay -rtsp_transport tcp rtsp://192.168.75.2/stream1

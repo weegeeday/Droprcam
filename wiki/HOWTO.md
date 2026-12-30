@@ -1,6 +1,6 @@
 # How To Install Droprcam (with dropcam-rooter)
 
-This guide assumes your camera has already been successfully rooted using the `dropcam-rooter` exploit, meaning you have telnet access and the `ie_auto.sh` script is running on boot to keep the camera alive on your Wi-Fi network.
+This guide assumes your camera has already been successfully rooted using [Dropcam-Rooter](https://github.com/weegeeday/Dropcam-Rooter), meaning you have telnet access and the `ie_auto.sh` script is running on boot to keep the camera alive on your Wi-Fi network.
 
 By default, `dropcam-rooter` bind-mounts a dummy script over the stock Nest `connect` binary so the Nest client cannot start. The patched `ie_auto.sh` also wraps `wpa_supplicant` and keeps `wlan0` up. Droprcam starts from its own background loop at the end of that file. Leave the Wi-Fi blocks and the dummy `connect` block alone.
 
@@ -14,8 +14,8 @@ The remaining installation and remote access instructions apply to hardware vers
 
 We have provided a fully automated network installer that handles transferring the binary and patching the boot sequence for you.
 
-1. On a Linux amd64 or arm64 host, open the repository root. The installer expects the [Dropcam-Rooter hook at 7814ca4](https://github.com/lispmeister/Dropcam-Rooter/blob/7814ca4d1ea9ea0a68e8f2a9ca71e29d9101cc81/ie_auto.sh) at `../Dropcam-Rooter/ie_auto.sh`.
-2. Run `./setup.sh` to choose the camera's time server and log server, prepare USB Ethernet, and build Droprcam and Dropbear. On Debian, install `build-essential gcc-arm-linux-gnueabi curl bzip2 openssh-client` for the SSH build. Enter an IPv4 address or DNS hostname for NTP. For UDP syslog, enter a host with an optional port. A bare host uses port 514. Press Enter to accept the displayed values. The first-run defaults on this rig are `192.168.1.22` and `192.168.75.1:1514`. For compilation alone, use `./setup.sh --build-only`.
+1. On a Linux amd64 or arm64 host, open the repository root. Clone [Dropcam-Rooter](https://github.com/weegeeday/Dropcam-Rooter) alongside this repository so that [`../Dropcam-Rooter/ie_auto.sh`](https://github.com/weegeeday/Dropcam-Rooter/blob/main/ie_auto.sh) is present.
+2. Run `./setup.sh` to choose the camera's time server and log server, prepare USB Ethernet, and build Droprcam and Dropbear. On Debian, install `build-essential gcc-arm-linux-gnueabi curl bzip2 openssh-client` for the SSH build. Enter an IPv4 address or DNS hostname for NTP. For UDP syslog, enter a host with an optional port. A bare host uses port 514. Press Enter to accept the displayed values. The built-in first-run defaults are `192.168.1.22` (NTP) and `192.168.75.1:1514` (USB syslog); adjust them for your network. For compilation alone, use `./setup.sh --build-only`.
 3. Have the matching private key available locally or in your SSH agent for the post-reboot login test. The installer takes the first available public key from `~/.ssh/id_ed25519.pub` and `~/.ssh/id_rsa.pub`. To select another, export `DROPRCAM_SSH_PUBKEY=/path/to/operator.pub`. Use Ed25519 or RSA of at least 2048 bits. Run the installation script
    ```bash
    ./install_to_camera.sh
@@ -50,7 +50,7 @@ On another client, compare the SSH prompt with the fingerprint printed during tr
 /bin/dropbearkey -y -f /mnt/dropcam/dropbear_ed25519_host_key
 ```
 
-Add the verified public key to the client’s `~/.ssh/known_hosts` as `<camera-ip> ssh-ed25519 <base64-key>`. On this rig the host field can be `192.168.1.58,192.168.75.2`. Remove any obsolete entry for the verified old key. Each camera has its own fingerprint.
+Add the verified public key to the client’s `~/.ssh/known_hosts` as `<camera-ip> ssh-ed25519 <base64-key>` (for example, `<camera-wifi-ip>,192.168.75.2` to cover both Wi-Fi and USB). Remove any obsolete entry for the verified old key. Each camera has its own fingerprint.
 
 ## Failed installations
 
@@ -98,7 +98,7 @@ For a run that survives logout, use the host's systemd user manager with lingeri
 run=dropcam-soak-$(date -u +%Y%m%dT%H%M%SZ)
 out="$HOME/.local/state/droprcam/$run"
 systemd-run --user --unit="$run" --property=RuntimeMaxSec=8h5min \
-  /usr/bin/python3 "$PWD/tools/stream-soak.py" --camera 192.168.1.58 \
+  /usr/bin/python3 "$PWD/tools/stream-soak.py" --camera <camera-wifi-ip> \
   --usb-camera 192.168.75.2 --seconds 28800 --output "$out"
 printf 'Results: %s\n' "$out"
 ```
@@ -130,7 +130,7 @@ sudo tests/test-usb-network.sh
 For the **Pro v3 hardware smoke test**, run the following from the USB-connected host with the camera's SSH key already trusted. It opens two RTSP/TCP viewers for just over two minutes. Run it between soaks so that viewer counts stay comparable.
 
 ```sh
-python3 tools/pro-smoke.py --wifi 192.168.1.58 --usb 192.168.75.2
+python3 tools/pro-smoke.py --wifi <camera-wifi-ip> --usb 192.168.75.2
 ```
 
 Both viewers must decode 1920×1080 with at least 120 seconds between the first and last picture timestamps and at least 13 frames per wall-clock second. The test reads microphone PCM and posts 100 ms of silence to the intercom while both viewers are active. It fails on decoder warnings, early EOF, repeated or backward picture timestamps after startup, forward timestamp gaps over one second, or a changed daemon or boot identity. Use `--ffmpeg /path/to/ffmpeg` to select the decoder. Keep the 8½-hour soak for longer-term stability.
